@@ -14,7 +14,7 @@ pipeline {
                 deleteDir() // Cleans up the workspace before starting
             }
         }
-        stage("Target Environment : ${params.TARGET_ENV}") {
+        stage("Target Environment") {
             agent { label "${params.TARGET_ENV}server" }
             environment {
                 TARGET_INVENTORY = "${params.TARGET_ENV}_inventory.ini"
