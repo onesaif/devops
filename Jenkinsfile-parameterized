@@ -20,6 +20,11 @@ pipeline {
                 TARGET_INVENTORY = "${params.TARGET_ENV}_inventory.ini"
                 TARGET_SERVER_LABEL = "${params.TARGET_ENV}server"
             }
+	    steps {
+                echo "Selected Target Environment: ${params.TARGET_ENV}"
+                echo "Using Inventory File: ${env.TARGET_INVENTORY}"
+                echo "Running on Server Label: ${env.TARGET_SERVER_LABEL}"
+            }
         }
         
         stage("Install and configure the puppet agent on the slave node") {
