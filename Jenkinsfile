@@ -1,3 +1,4 @@
+//deploy
 pipeline {
     agent any
     triggers {
