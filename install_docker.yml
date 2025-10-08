@@ -1,6 +1,6 @@
 # install_docker.yml
 ---
-- name: Install Docker on testServer
+- name: Install Docker
   hosts: testserver
   become: yes
   tasks:
