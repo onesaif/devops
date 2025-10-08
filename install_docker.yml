@@ -1,0 +1,68 @@
+# install_docker.yml
+---
+- name: Install Docker on testServer
+  hosts: testserver
+  become: yes
+  tasks:
+    - name: Install Docker dependencies
+      apt:
+        name: 
+          - apt-transport-https
+          - ca-certificates
+          - curl
+          - gnupg
+          - lsb-release
+        state: present
+        update_cache: yes
+      when: ansible_os_family == "Debian"
+
+    - name: Add Docker's official GPG key
+      shell: wget -O /etc/apt/keyrings/docker-archive-keyring.gpg https://download.docker.com/linux/debian/gpg
+      # apt_key:
+      #   url: https://download.docker.com/linux/debian/gpg
+      #   state: present
+      when: ansible_os_family == "Debian"
+
+    - name: Add Docker APT repository
+      apt_repository:
+        repo: deb [arch=aarch64] https://download.docker.com/linux/debian {{ ansible_distribution_release }} stable
+        state: present
+      when: ansible_os_family == "Debian"
+
+    - name: Install Docker Engine, CLI and containerd
+      apt:
+        name: 
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+        state: present
+      when: ansible_os_family == "Debian"
+
+    - name: Ensure Docker service is running and enabled
+      systemd:
+        name: docker
+        state: started
+        enabled: yes
+
+    - name: Add user to docker group
+      user:
+        name: "{{ ansible_user }}"
+        groups: docker
+        append: yes
+      register: user_change
+
+- name: 2. Deploy Docker Containers (New session uses updated group membership)
+  hosts: testserver
+  become: yes
+  gather_facts: yes # New fact gathering will likely confirm the group change
+
+  tasks:
+    # 4. Now, Ansible should be able to run docker commands without permission errors.
+    - name: Verify Docker permissions by running a test command
+      ansible.builtin.command: docker run hello-world
+      register: docker_test
+      # This task should now succeed because the new play established a new SSH session.
+    
+    - name: Display Docker test result
+      ansible.builtin.debug:
+        var: docker_test.stdout_lines
