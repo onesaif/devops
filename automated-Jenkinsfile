@@ -99,7 +99,7 @@ pipeline {
                         'prod', 
                         'prodServer',      // Jenkins label for the Production VM
                         'prod_inventory.ini', // Ansible inventory file for Prod
-                        '80'               // Standard HTTP port for Production
+                        '8082'               // Standard HTTP port for Production
                     )
                 }
             }
