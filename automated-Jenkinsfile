@@ -1,54 +1,50 @@
 // Function to encapsulate the reusable logic for each environment.
 // This is now correctly defined OUTSIDE the pipeline block to satisfy Declarative Groovy syntax.
 def deployToEnvironment(targetEnv, agentLabel, inventoryFile, port) {
-    stage("1. Provision ${targetEnv.toUpperCase()} Server (Puppet Agent & Docker)") {
-        // Provisioning is typically run from the Master (where Ansible is installed)
-        agent { label 'master' } 
-        steps {
+    // --- 1. Provisioning Stage Logic ---
+    // Note: We use a 'script' block instead of nested 'stage' blocks here to avoid the NoSuchMethodError.
+    script {
+        // Step 1: Provisioning (Runs on Master)
+        node("master") {
             echo "Starting full provisioning for ${targetEnv.toUpperCase()} Environment (Jobs 1 & 2 logic)..."
             
-            // Job 1 Logic (Install Puppet Agent) - Run from Master targeting the environment server
+            // Job 1 Logic (Install Puppet Agent)
             sh "ansible-playbook -i ${inventoryFile} puppet_agent_install.yml" 
             
-            // Job 2 Logic (Install Docker) - Run from Master targeting the environment server
+            // Job 2 Logic (Install Docker)
             sh "ansible-playbook -i ${inventoryFile} install_docker.yml"
             
             echo "${targetEnv.toUpperCase()} Provisioning complete."
         }
     }
 
-    stage("2. Build & Deploy to ${targetEnv.toUpperCase()} Server (Job 3 Logic)") {
-        // Build and Deployment must run on the target slave node (where Docker is now installed)
-        agent { label agentLabel } 
-        steps {
-            script {
-                def gitRepoUrl = 'https://github.com/onesaif/devops.git'
-                def branchName = 'main'
-                def imageName = "applebite-php-app:${targetEnv}"
-                def containerName = "applebite-app-${targetEnv}"
+    // --- 2. Build & Deploy Stage Logic ---
+    script {
+        // Step 2: Build & Deploy (Runs on the target Slave Node)
+        node(agentLabel) {
+            def imageName = "applebite-php-app:${targetEnv}"
+            def containerName = "applebite-app-${targetEnv}"
 
-                echo "Starting Build and Deployment for ${targetEnv.toUpperCase()}."
+            echo "Starting Build and Deployment for ${targetEnv.toUpperCase()}."
 
-                // --- 1. Pull Code (Git Checkout) ---
-                echo "Pulling code from Git..."
-                // This assumes the Git configuration is set in the job SCM settings
-                checkout scm
+            // --- 1. Pull Code (Git Checkout) ---
+            echo "Pulling code from Git..."
+            // We use 'checkout scm' here, assuming the target node can access Git.
+            checkout scm
 
-                // --- 2. Build Docker Container Image ---
-                echo "Building Docker image: ${imageName}..."
-                sh "docker rmi \$(docker images ${imageName} -q) || true"
-                sh "docker image prune -f"
-                // Build using the Dockerfile located in the cloned repository root
-                sh "docker build --platform linux/amd64 -t ${imageName} ."
-                
-                // --- 3. Deploy Container ---
-                echo "Deploying container to port ${port}..."
-                sh "docker stop ${containerName} || true"
-                sh "docker rm ${containerName} || true"
-                sh "docker run -d --platform linux/amd64 -p ${port}:80 --name ${containerName} ${imageName}"
+            // --- 2. Build Docker Container Image ---
+            echo "Building Docker image: ${imageName}..."
+            sh "docker rmi \$(docker images ${imageName} -q) || true"
+            sh "docker image prune -f"
+            sh "docker build --platform linux/amd64 -t ${imageName} ."
+            
+            // --- 3. Deploy Container ---
+            echo "Deploying container to port ${port}..."
+            sh "docker stop ${containerName} || true"
+            sh "docker rm ${containerName} || true"
+            sh "docker run -d --platform linux/amd64 -p ${port}:80 --name ${containerName} ${imageName}"
 
-                echo "${targetEnv.toUpperCase()} Deployment successful. App available on port ${port}."
-            }
+            echo "${targetEnv.toUpperCase()} Deployment successful. App available on port ${port}."
         }
     }
 }
