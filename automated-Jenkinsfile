@@ -1,4 +1,3 @@
-//deploy
 def deployToEnvironment(targetEnv, agentLabel, inventoryFile, port) {
     // --- 1. Provisioning Stage Logic ---
     // Note: We use a 'script' block instead of nested 'stage' blocks here to avoid the NoSuchMethodError.
