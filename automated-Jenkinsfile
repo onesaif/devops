@@ -116,7 +116,7 @@ pipeline {
                 echo "Pipeline failed. Executing cleanup (Job 4 logic) across all relevant servers..."
                 
                 // Use a generic cleanup Ansible playbook targeting all servers where deployment might have failed
-                sh "ansible-playbook -i all_inventories_combined.ini /path/to/ansible/cleanup_container.yml" 
+                sh "docker rm -f applebite-test-container || true" 
                 
                 echo "Cleanup attempt complete."
             }
