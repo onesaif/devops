@@ -58,8 +58,8 @@ pipeline {
     }
 
     stages {
-        // --- 1. DEV / TEST ENVIRONMENT ---
-        stage('Deploy to DEV/TEST') {
+        // --- 1. DEV ENVIRONMENT ---
+        stage('Deploy to DEV') {
             steps {
                 script {
                     // Execute the full sequence for the DEV environment
