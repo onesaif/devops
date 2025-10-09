@@ -9,7 +9,7 @@ def deployToEnvironment(targetEnv, agentLabel, inventoryFile, port) {
             echo "Starting full provisioning for ${targetEnv.toUpperCase()} Environment (Jobs 1 & 2 logic)..."
             
             // Job 1 Logic (Install Puppet Agent)
-            sh "ansible-playbook -i ${inventoryFile} puppet_agent_install.yml" 
+            sh "sudo /root/.local/bin/ansible-playbook -i ${inventoryFile} puppet_agent_install.yml" 
             
             // Job 2 Logic (Install Docker)
             sh "ansible-playbook -i ${inventoryFile} install_docker.yml"
