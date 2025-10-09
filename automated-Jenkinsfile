@@ -33,7 +33,7 @@ pipeline {
                     stage("1. Provision DEV Server") {
                         agent { label 'master' } 
                         sh "sudo /root/.local/bin/ansible-playbook -i ${inventory} puppet_agent_install.yml -e 'target_label=${targetLabel}'"
-                        sh "sudo /root/.local/bin/ansible-playbook -i ${inventory} install_docker.yml"
+                        sh "sudo /root/.local/bin/ansible-playbook -i ${inventory} install_docker.yml -e 'target_label=${targetLabel}'"
                         echo "DEV Provisioning complete."
                     }
 
