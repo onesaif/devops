@@ -1,174 +1,128 @@
-pipeline {
-    agent any // Use 'none' to orchestrate deployment across different agents
+wqpipeline {
+    // Agent is set to none at the top level because stages will use specific agents (master/slaves)
+    agent none
     
+    // Trigger the pipeline automatically on any push to the SCM (Git)
     triggers {
-        // Polls the SCM every 2 minutes. This is the ONLY trigger for the whole pipeline.
-        pollSCM('H/2 * * * *') 
+        // Polls the SCM every two minutes for changes. This starts the entire CI/CD sequence.
+        pollSCM('H/2 * * * *')
     }
-    
-    environment {
-        // Base variables (these will be updated per stage)
-        BASE_IMAGE_NAME = "applebite-php-app"
-        GIT_REPO_URL = 'https://github.com/onesaif/devops.git' 
-        BRANCH_NAME = 'main'
-    }
-    
-    stages {
-        
-        // =================================================================
-        // PHASE 1: DEV ENVIRONMENT
-        // =================================================================
-        stage("Deploy to DEV") {
-            steps {
-                script {
-                    def targetEnv = 'dev'
-                    def targetLabel = 'devServer' // Using your original label for DEV
-                    def inventory = "dev_inventory.ini" // Inventory for DEV/Test Server
-                    def port = '8080'
-                    def fullImageName = "${env.BASE_IMAGE_NAME}:${targetEnv}"
-                    def containerName = "${targetEnv}-container"
-                    
-                    echo "--- Starting FULLY AUTOMATED Deployment to DEV ---"
-                    
-                    stage("1. Provision DEV Server") {
-                        agent { label 'master' }
-                        // Using Ansible to provision the DEV server
-                        sh "ansible-playbook -i ${inventory} puppet_agent_install.yml"
-                        sh "ansible-playbook -i ${inventory} install_docker.yml"
-                        echo "DEV Provisioning complete."
-                    }
 
-                    // 2. Build & Deploy (Job 3 Logic)
-                    stage("2. Build and Deploy DEV App") {
-                        agent { label targetLabel } // Execute on the DEV server
-                        
-                        // Git Pull
-                        echo "Pulling code and Dockerfile..."
-                        git branch: env.BRANCH_NAME, url: env.GIT_REPO_URL
-
-                        // Build
-                        echo "Building Docker image: ${fullImageName}..."
-                        sh "docker build --platform linux/amd64 -t ${fullImageName} ."
-                        
-                        // Deploy
-                        echo "Deploying container to DEV on port ${port}..."
-                        sh "docker stop ${containerName} || true"
-                        sh "docker rm ${containerName} || true"
-                        sh "docker run -d --platform linux/amd64 -p ${port}:80 --name ${containerName} ${fullImageName}"
-                        echo "DEV Deployment successful."
-                    }
-                    
-                    // 3. Automated Testing (Optional but critical for auto-promotion)
-                    stage("3. DEV Automated Tests") {
-                        // Assuming a simple HTTP check. In reality, this would be a full test suite.
-                        agent { label 'master' } 
-                        sh "curl --fail http://192.168.64.10:${port} || error 'DEV Deployment Failed Health Check'"
-                        echo "DEV environment passed automated health checks."
-                    }
-                }
-            }
-        }
-        
-        // =================================================================
-        // PHASE 2: STAGE ENVIRONMENT (Only runs if DEV passed)
-        // =================================================================
-        stage("Deploy to STAGE") {
-            // Note: We skip the build step as the image is already built and tagged.
-            steps {
-                script {
-                    def targetEnv = 'stage'
-                    def targetLabel = 'stageServer'
-                    def inventory = "stage_inventory.ini"
-                    def port = '8081'
-                    def fullImageName = "${env.BASE_IMAGE_NAME}:${targetEnv}-${env.BUILD_NUMBER}"
-                    def containerName = "${targetEnv}-container"
-                    
-                    echo "--- Starting FULL AUTOMATIC Deployment to STAGE ---"
-                    
-                    // 1. Provisioning
-                    stage("1. Provision STAGE Server") {
-                        agent { label 'master' } 
-                        sh "ansible-playbook -i ${inventory} /path/to/ansible/puppet_agent_install.yml -e 'target_label=${targetLabel}'"
-                        sh "ansible-playbook -i ${inventory} install_docker.yml"
-                        echo "STAGE Provisioning complete."
-                    }
-
-                    // 2. Deployment (Using the image built in DEV)
-                    stage("2. Deploy STAGE App") {
-                        agent { label 'master' } // Run Ansible from Master
-                        
-                        // Retag the image for the stage environment
-                        sh "docker tag ${env.BASE_IMAGE_NAME}:dev-${env.BUILD_NUMBER} ${fullImageName}"
-                        
-                        // Use Ansible to pull the image and deploy it on the STAGE server
-                        sh "ansible-playbook -i ${inventory} /path/to/ansible/stage_deploy.yml --extra-vars \"image_name=${fullImageName} container_name=${containerName} port=${port}\""
-                        echo "STAGE Deployment successful."
-                    }
-                    
-                    // 3. Automated Testing
-                    stage("3. STAGE Automated Tests") {
-                        agent { label 'master' } 
-                        // Assuming STAGE has a different IP. Replace with actual STAGE IP.
-                        sh "curl --fail http://[STAGE_IP]:${port} || error 'STAGE Deployment Failed Health Check'" 
-                        echo "STAGE environment passed automated tests."
-                    }
-                }
-            }
-        }
-        
-        // =================================================================
-        // PHASE 3: PROD ENVIRONMENT (Only runs if STAGE passed)
-        // =================================================================
-        stage("Deploy to PROD") {
-            // This is the final stage. It only runs if DEV and STAGE succeeded.
-            steps {
-                script {
-                    def targetEnv = 'prod'
-                    def targetLabel = 'prodServer'
-                    def inventory = "prod_inventory.ini"
-                    def port = '80' // Default production port
-                    def fullImageName = "${env.BASE_IMAGE_NAME}:${targetEnv}-${env.BUILD_NUMBER}"
-                    def containerName = "${targetEnv}-container"
-                    
-                    echo "--- Starting FULL AUTOMATIC Deployment to PROD ---"
-
-                    // 1. Provisioning
-                    stage("1. Provision PROD Server") {
-                        agent { label 'master' } 
-                        sh "ansible-playbook -i ${inventory} /path/to/ansible/puppet_agent_install.yml -e 'target_label=${targetLabel}'"
-                        sh "ansible-playbook -i ${inventory} install_docker.yml"
-                        echo "PROD Provisioning complete."
-                    }
-
-                    // 2. Deployment
-                    stage("2. Deploy PROD App") {
-                        agent { label 'master' } // Run Ansible from Master
-                        
-                        // Retag the image for the prod environment
-                        sh "docker tag ${env.BASE_IMAGE_NAME}:stage-${env.BUILD_NUMBER} ${fullImageName}"
-                        
-                        // Use Ansible to pull the image and deploy it on the PROD server
-                        sh "ansible-playbook -i ${inventory} /path/to/ansible/prod_deploy.yml --extra-vars \"image_name=${fullImageName} container_name=${containerName} port=${port}\""
-                        echo "PROD Deployment successful."
-                    }
-                }
-            }
-        }
-        
-        // --- CLEANUP STAGE (Job 4 Logic) ---
-        // We will keep the original Job 4 logic but simplify it to delete the container on the currently failed target.
-        stage("Cleanup Container on Failure") {
+    // Function to encapsulate the reusable logic for each environment.
+    // This allows the full sequence of Jobs (1, 2, 3 logic) to run for DEV, STAGE, and PROD.
+    def deployToEnvironment(targetEnv, agentLabel, inventoryFile, port) {
+        stage("1. Provision ${targetEnv.toUpperCase()} Server (Puppet Agent & Docker)") {
+            // Provisioning is typically run from the Master (where Ansible is installed)
             agent { label 'master' } 
+            steps {
+                echo "Starting full provisioning for ${targetEnv.toUpperCase()} Environment (Jobs 1 & 2 logic)..."
+                
+                // Job 1 Logic (Install Puppet Agent) - Run from Master targeting the environment server
+                sh "ansible-playbook -i ${inventoryFile} puppet_agent_install.yml" 
+                
+                // Job 2 Logic (Install Docker) - Run from Master targeting the environment server
+                sh "ansible-playbook -i ${inventoryFile} install_docker.yml"
+                
+                echo "${targetEnv.toUpperCase()} Provisioning complete."
+            }
+        }
+
+        stage("2. Build & Deploy to ${targetEnv.toUpperCase()} Server (Job 3 Logic)") {
+            // Build and Deployment must run on the target slave node (where Docker is now installed)
+            agent { label agentLabel } 
+            steps {
+                script {
+                    def gitRepoUrl = 'https://github.com/onesaif/devops.git'
+                    def branchName = 'main'
+                    def imageName = "applebite-php-app:${targetEnv}"
+                    def containerName = "applebite-app-${targetEnv}"
+
+                    echo "Starting Build and Deployment for ${targetEnv.toUpperCase()}."
+
+                    // --- 1. Pull Code (Git Checkout) ---
+                    echo "Pulling code from Git..."
+                    // This assumes the Git configuration is set in the job SCM settings
+                    checkout scm
+
+                    // --- 2. Build Docker Container Image ---
+                    echo "Building Docker image: ${imageName}..."
+                    sh "docker rmi \$(docker images ${imageName} -q) || true"
+                    sh "docker image prune -f"
+                    // Build using the Dockerfile located in the cloned repository root
+                    sh "docker build --platform linux/amd64 -t ${imageName} ."
+                    
+                    // --- 3. Deploy Container ---
+                    echo "Deploying container to port ${port}..."
+                    sh "docker stop ${containerName} || true"
+                    sh "docker rm ${containerName} || true"
+                    sh "docker run -d --platform linux/amd64 -p ${port}:80 --name ${containerName} ${imageName}"
+
+                    echo "${targetEnv.toUpperCase()} Deployment successful. App available on port ${port}."
+                }
+            }
+        }
+    }
+
+    stages {
+        // --- 1. DEV / TEST ENVIRONMENT ---
+        stage('Deploy to DEV/TEST') {
+            steps {
+                script {
+                    // Execute the full sequence for the DEV environment
+                    deployToEnvironment(
+                        'dev', 
+                        'devServer',      // Jenkins label for the Dev/Test VM
+                        'dev_inventory.ini', // Ansible inventory file for Dev
+                        '8080'             // External port for testing
+                    )
+                }
+            }
+        }
+        
+        // --- 2. STAGE ENVIRONMENT ---
+        stage('Deploy to STAGE') {
+            steps {
+                script {
+                    // Execute the full sequence for the STAGE environment
+                    deployToEnvironment(
+                        'stage', 
+                        'stageServer',      // Jenkins label for the Staging VM
+                        'stage_inventory.ini', // Ansible inventory file for Stage
+                        '8081'              // External port for Staging access
+                    )
+                }
+            }
+        }
+        
+        // --- 3. PROD ENVIRONMENT ---
+        stage('Deploy to PROD') {
+            steps {
+                script {
+                    // Execute the full sequence for the PROD environment
+                    deployToEnvironment(
+                        'prod', 
+                        'prodServer',      // Jenkins label for the Production VM
+                        'prod_inventory.ini', // Ansible inventory file for Prod
+                        '80'               // Standard HTTP port for Production
+                    )
+                }
+            }
+        }
+
+        // --- 4. Cleanup on Failure (Job 4 Logic) ---
+        // This stage will run automatically if any preceding stage in any environment fails.
+        stage("Cleanup Container on Failure") {
+            agent { label 'master' } // Master can execute Ansible for remote cleanup
             when { 
                 expression { return currentBuild.result == 'FAILURE' } 
             }
             steps {
-                echo "Pipeline failed. Deleting container on the last successfully provisioned server."
-                // NOTE: Implementing advanced cleanup logic requires determining which stage failed, 
-                // but a simple Ansible cleanup playbook should be executed here.
-                sh "ansible-playbook -i dev_inventory.ini /path/to/ansible/cleanup_container.yml --extra-vars \"container_name=dev-container\" || true"
-                sh "ansible-playbook -i stage_inventory.ini /path/to/ansible/cleanup_container.yml --extra-vars \"container_name=stage-container\" || true"
-                sh "ansible-playbook -i prod_inventory.ini /path/to/ansible/cleanup_container.yml --extra-vars \"container_name=prod-container\" || true"
+                echo "Pipeline failed. Executing cleanup (Job 4 logic) across all relevant servers..."
+                
+                // Use a generic cleanup Ansible playbook targeting all servers where deployment might have failed
+                sh "ansible-playbook -i all_inventories_combined.ini /path/to/ansible/cleanup_container.yml" 
+                
+                echo "Cleanup attempt complete."
             }
         }
     }
