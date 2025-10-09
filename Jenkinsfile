@@ -6,7 +6,7 @@ pipeline {
     }
     stages {
         stage("Install and configure the puppet agent on the slave node") {
-            agent { label 'testServer'}
+            agent { label 'stageServer'}
             steps {
                 sh '''
                     sudo apt update -y
@@ -25,7 +25,7 @@ pipeline {
             }
         }
         stage("Pull the PHP website, and the Dockerfile from the git repo and build and deploy your PHP docker container") {
-            agent { label 'testServer' }
+            agent { label 'stageServer' }
             steps {
                 script {
                     // Define variables for clarity
@@ -67,7 +67,7 @@ pipeline {
             }
         }
         stage("If Job 3 fails, delete the running container on the Test Server") {
-            agent { label 'testServer' }
+            agent { label 'stageServer' }
             when { 
                 // Only run this stage if the previous stage (Job 3) failed
                 expression { return currentBuild.result == 'FAILURE' } 
